@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Offline HTML formatter</title>
+<style>
+body{font:16px system-ui;background:#101827;color:#e6efff;margin:2rem auto;max-width:1100px;padding:0 1rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+textarea,iframe{width:100%;height:350px;box-sizing:border-box;border:1px solid #52657c;border-radius:8px}
+textarea{background:#17253a;color:#e6efff;font:14px monospace;padding:12px}
+button{padding:10px;margin:8px 4px 8px 0;cursor:pointer}
+</style>
+<h1>Offline HTML formatter</h1>
+<p>Format markup locally. Preview runs in a restricted frame with network access blocked.</p>
+<div class="grid">
+<div><h2>Source</h2><textarea id="source" aria-label="HTML source"></textarea></div>
+<div><h2>Formatted</h2><textarea id="output" aria-label="Formatted HTML"></textarea></div>
+</div>
+<button id="format">Format</button><button id="preview">Preview</button><button id="save">Save HTML</button>
+<p id="status" role="status"></p>
+<iframe id="frame" title="Sandboxed HTML preview" sandbox=""></iframe>
+<script>
+const get=id=>document.getElementById(id);
+function formatHTML(source){
+  const doc=new DOMParser().parseFromString(source,'text/html');
+  const voids=new Set(['area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr']);
+  function render(node,depth){
+    const pad='  '.repeat(depth);
+    if(node.nodeType===8)return pad+'<!--'+node.data+'-->';
+    if(node.nodeType!==1)return '';
+    const tag=node.localName, shallow=node.cloneNode(false).outerHTML;
+    const open=shallow.slice(0,shallow.indexOf('>')+1);
+    if(voids.has(tag))return pad+open;
+    if(['pre','textarea','script','style'].includes(tag) || !node.children.length)return pad+node.outerHTML;
+    // Preserve mixed content exactly to avoid changing inline spacing.
+    if([...node.childNodes].some(n=>n.nodeType===3 && n.textContent.trim()))return pad+node.outerHTML;
+    const children=[...node.childNodes].map(n=>render(n,depth+1)).filter(Boolean).join('\n');
+    return pad+open+'\n'+children+'\n'+pad+'</'+tag+'>';
+  }
+  return (doc.doctype?'<!DOCTYPE '+doc.doctype.name+'>\n':'')+render(doc.documentElement,0);
+}
+get('format').onclick=()=>{get('output').value=formatHTML(get('source').value);get('status').textContent='Formatted. HTML parsing may normalize markup.'};
+get('preview').onclick=()=>{
+ const policy='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'">';
+ get('frame').srcdoc=policy+(get('output').value||get('source').value);
+};
+get('save').onclick=()=>{
+ const url=URL.createObjectURL(new Blob([get('output').value||get('source').value],{type:'text/html'}));
+ const a=document.createElement('a');a.href=url;a.download='formatted.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+</script>
+</html>
